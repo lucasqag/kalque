@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Pressão</title>
+<meta name="description" content="Tire uma foto do aparelho de pressão e o registro vai direto para a sua planilha no Google Drive.">
+<meta name="theme-color" content="#14213D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pressão">
+<style>
+:root{
+  --ink:#14213D; --accent:#2D5BE3; --paper:#FCFBF7; --wash:#F1EFE8; --card:#fff;
+  --border:#E3E0D4; --muted:#6B7490; --green:#1C7C46; --amber:#B4690E; --red:#C2372F;
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  background:var(--paper); color:var(--ink); line-height:1.5;
+  padding-top:var(--safe-t); overscroll-behavior-y:contain;
+}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;letter-spacing:-.4px;font-weight:700}
+
+/* ---- chrome ---- */
+header{
+  position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;
+  padding:calc(10px + var(--safe-t)) 16px 0;margin-top:calc(-1 * var(--safe-t));
+}
+.brand{display:flex;align-items:center;gap:9px;font-family:Georgia,serif;font-size:19px;font-weight:700;padding-bottom:10px}
+.brand img{width:26px;height:26px;border-radius:6px;display:block}
+.brand .status{margin-left:auto;font-family:-apple-system,sans-serif;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
+.brand .status.warn{color:#FFC96B;opacity:1}
+.brand .status.ok{color:#7BD9A5;opacity:1}
+nav{display:flex;gap:4px}
+nav button{
+  flex:1;background:none;border:none;border-bottom:2.5px solid transparent;color:#B9C2D8;
+  font:inherit;font-size:14px;font-weight:600;padding:9px 4px 10px;cursor:pointer;
+}
+nav button[aria-selected="true"]{color:#fff;border-bottom-color:#fff}
+main{max-width:640px;margin:0 auto;padding:18px 16px calc(40px + var(--safe-b))}
+.screen{display:none}
+.screen.on{display:block}
+
+/* ---- generic ---- */
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:19px;margin-bottom:4px}
+.card .sub{font-size:13.5px;color:var(--muted);margin-bottom:14px}
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:9px;width:100%;
+  background:var(--accent);color:#fff;border:none;border-radius:12px;
+  padding:15px 18px;font:inherit;font-size:16px;font-weight:600;cursor:pointer;
+}
+.btn:disabled{opacity:.45}
+.btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.quiet{background:var(--wash);color:var(--ink);border:1px solid var(--border)}
+.btn.danger{background:transparent;color:var(--red);border:1.5px solid #E7C4C1}
+.btn.sm{padding:10px 14px;font-size:14px;border-radius:10px;width:auto}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+label{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+input,textarea,select{
+  width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid var(--border);
+  border-radius:10px;background:#fff;color:var(--ink);-webkit-appearance:none;
+}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+.field{margin-bottom:13px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.hidden{display:none!important}
+code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;background:var(--wash);padding:1px 5px;border-radius:4px;word-break:break-all}
+
+/* ---- capture / crop ---- */
+.shot{position:relative;border-radius:12px;overflow:hidden;background:#0d1526;touch-action:none;user-select:none}
+.shot canvas{display:block;width:100%;height:auto}
+.cropbox{position:absolute;border:2px solid #FFD166;box-shadow:0 0 0 9999px rgba(8,14,28,.55);cursor:move}
+.cropbox i{position:absolute;width:30px;height:30px;background:transparent}
+.cropbox i::after{content:"";position:absolute;width:15px;height:15px;border:3px solid #FFD166}
+.cropbox i.tl{top:-15px;left:-15px}      .cropbox i.tl::after{top:8px;left:8px;border-right:0;border-bottom:0}
+.cropbox i.tr{top:-15px;right:-15px}     .cropbox i.tr::after{top:8px;right:8px;border-left:0;border-bottom:0}
+.cropbox i.bl{bottom:-15px;left:-15px}   .cropbox i.bl::after{bottom:8px;left:8px;border-right:0;border-top:0}
+.cropbox i.br{bottom:-15px;right:-15px}  .cropbox i.br::after{bottom:8px;right:8px;border-left:0;border-top:0}
+.bar{height:6px;background:var(--wash);border-radius:3px;overflow:hidden;margin-top:12px}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .25s}
+
+/* ---- reading fields ---- */
+.vitals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+.vitals input{text-align:center;font-size:26px;font-weight:700;padding:14px 4px;font-variant-numeric:tabular-nums}
+.vitals label{text-align:center}
+.badge{
+  display:inline-flex;align-items:center;gap:7px;border-radius:999px;
+  padding:7px 15px;font-size:14px;font-weight:700;margin-top:14px;
+}
+.dot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.c-low{background:#E4ECFA;color:#2B4C8C} .c-ok{background:#E7F3EC;color:var(--green)}
+.c-mid{background:#FFF4DE;color:var(--amber)} .c-hi{background:#FBE4E1;color:var(--red)}
+.c-max{background:var(--red);color:#fff}
+.note{font-size:13px;color:var(--muted);background:var(--wash);border-radius:10px;padding:11px 13px;margin-top:12px}
+.note.warn{background:#FFF4DE;color:#7A4A06}
+.note.bad{background:#FBE4E1;color:#8A2018}
+
+/* ---- history ---- */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 10px;text-align:center}
+.stat b{display:block;font-family:Georgia,serif;font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.item:last-child{border-bottom:none}
+.item .val{font-family:Georgia,serif;font-size:20px;font-variant-numeric:tabular-nums;min-width:86px}
+.item .val small{font-size:12px;color:var(--muted);font-family:-apple-system,sans-serif}
+.item .meta{flex:1;font-size:13px;color:var(--muted);min-width:0}
+.item .meta b{display:block;color:var(--ink);font-weight:600;font-size:13.5px}
+.pill{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;flex:none}
+.pill.pend{background:#FFF4DE;color:var(--amber)}
+.pill.sent{background:#E7F3EC;color:var(--green)}
+.empty{text-align:center;color:var(--muted);font-size:14px;padding:26px 10px}
+svg.chart{width:100%;height:150px;display:block;margin-bottom:6px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);justify-content:center}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+
+/* ---- setup ---- */
+ol.steps{padding-left:20px;font-size:14.5px}
+ol.steps li{margin-bottom:12px}
+ol.steps b{font-weight:600}
+pre{background:#0f1a2e;color:#dce6f7;border-radius:10px;padding:13px;overflow:auto;font-size:12px;line-height:1.45;max-height:200px}
+details{border:1px solid var(--border);border-radius:12px;padding:13px 15px;margin-bottom:14px;background:var(--card)}
+summary{font-weight:600;cursor:pointer;font-size:15px}
+details[open] summary{margin-bottom:11px}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:8px 0 0}
+footer a{color:var(--accent)}
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%) translateY(140%);
+  bottom:calc(18px + var(--safe-b));background:var(--ink);color:#fff;padding:12px 20px;
+  border-radius:999px;font-size:14px;font-weight:600;z-index:60;transition:transform .28s;
+  max-width:calc(100vw - 32px);text-align:center;
+}
+.toast.on{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img src="icon-192.png" alt="">
+    <span>Pressão</span>
+    <span class="status" id="status">—</span>
+  </div>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-go="medir">Medir</button>
+    <button role="tab" aria-selected="false" data-go="hist">Histórico</button>
+    <button role="tab" aria-selected="false" data-go="ajustes">Ajustes</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- =============== MEDIR =============== -->
+<section class="screen on" id="s-medir">
+
+  <div class="card" id="cardShot">
+    <h2>Foto do aparelho</h2>
+    <p class="sub">Enquadre o visor com os números bem visíveis, sem reflexo.</p>
+    <button class="btn" id="btnCam">📷 Tirar foto</button>
+    <button class="btn quiet" id="btnLib" style="margin-top:9px">Escolher da galeria</button>
+    <input type="file" accept="image/*" capture="environment" id="fileCam" class="hidden">
+    <input type="file" accept="image/*" id="fileLib" class="hidden">
+    <p class="hint">Ou pule a foto e digite os números abaixo.</p>
+  </div>
+
+  <div class="card hidden" id="cardCrop">
+    <h2>Ajuste o recorte</h2>
+    <p class="sub">Arraste a moldura amarela para cobrir só os números do visor.</p>
+    <div class="shot" id="shot">
+      <canvas id="preview"></canvas>
+      <div class="cropbox" id="cropbox"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+    </div>
+    <div class="bar hidden" id="progWrap"><div id="prog"></div></div>
+    <p class="hint hidden" id="progTxt"></p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn quiet sm" id="btnRetake" style="flex:0 0 auto">Outra foto</button>
+      <button class="btn" id="btnRead">Ler números</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Medição</h2>
+    <p class="sub" id="readSub">Confira sempre os valores antes de salvar.</p>
+    <div class="vitals">
+      <div><label for="sys">Sistólica</label><input id="sys" type="number" inputmode="numeric" min="50" max="300" placeholder="—"></div>
+      <div><label for="dia">Diastólica</label><input id="dia" type="number" inputmode="numeric" min="30" max="200" placeholder="—"></div>
+      <div><label for="pulse">Pulso</label><input id="pulse" type="number" inputmode="numeric" min="20" max="250" placeholder="—"></div>
+    </div>
+    <div id="catWrap"></div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="field"><label for="date">Data</label><input id="date" type="date"></div>
+      <div class="field"><label for="time">Hora</label><input id="time" type="time"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="arm">Braço</label>
+        <select id="arm"><option value="">—</option><option>Esquerdo</option><option>Direito</option></select>
+      </div>
+      <div class="field"><label for="note">Observação</label><input id="note" type="text" placeholder="opcional"></div>
+    </div>
+
+    <button class="btn" id="btnSave">Salvar na planilha</button>
+    <div id="saveMsg"></div>
+  </div>
+
+  <footer>Registro pessoal — não substitui avaliação médica.</footer>
+</section>
+
+<!-- =============== HISTÓRICO =============== -->
+<section class="screen" id="s-hist">
+  <div class="stats">
+    <div class="stat"><b id="stAvg">—</b><span>Média 7 dias</span></div>
+    <div class="stat"><b id="stCount">0</b><span>Medições</span></div>
+    <div class="stat"><b id="stPend">0</b><span>Pendentes</span></div>
+  </div>
+
+  <div class="card" id="chartCard">
+    <h2>Últimas 30</h2>
+    <svg class="chart" id="chart" viewBox="0 0 320 150" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="legend">
+      <span><i style="background:#C2372F"></i>Sistólica</span>
+      <span><i style="background:#2D5BE3"></i>Diastólica</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Registros</h2>
+    <p class="sub">Guardados neste iPhone; a planilha é a cópia definitiva.</p>
+    <div id="list"><p class="empty">Nenhuma medição ainda.</p></div>
+  </div>
+
+  <div class="row">
+    <button class="btn quiet sm" id="btnSync" style="flex:1">Reenviar pendentes</button>
+    <button class="btn quiet sm" id="btnCsv" style="flex:1">Exportar CSV</button>
+  </div>
+</section>
+
+<!-- =============== AJUSTES =============== -->
+<section class="screen" id="s-ajustes">
+  <div class="card">
+    <h2>Conexão com a planilha</h2>
+    <p class="sub">Cole aqui o endereço e o token gerados no passo a passo abaixo.</p>
+    <div class="field">
+      <label for="url">URL do app da web</label>
+      <input id="url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="field">
+      <label for="token">Token</label>
+      <input id="token" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="a mesma senha do script">
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="optPhoto" style="width:auto;margin-right:8px;vertical-align:-2px">
+      <span style="text-transform:none;letter-spacing:0;font-size:14px;font-weight:400;color:var(--ink)">Enviar também a foto para o Drive</span></label>
+    </div>
+    <button class="btn" id="btnTest">Testar conexão</button>
+    <div id="testMsg"></div>
+  </div>
+
+  <details>
+    <summary>Passo a passo da configuração</summary>
+    <ol class="steps">
+      <li>No computador ou no iPhone, crie uma planilha nova no Google Drive (<code>sheets.new</code>). Dê o nome que quiser, por exemplo <b>Controle de pressão</b>.</li>
+      <li>Na planilha, abra o menu <b>Extensões → Apps Script</b>.</li>
+      <li>Apague o que estiver no editor e cole o código abaixo.
+        <button class="btn quiet sm" id="btnCopy" style="margin:9px 0">Copiar código</button>
+        <pre id="gs">carregando…</pre>
+      </li>
+      <li>Na linha <code>const TOKEN = 'troque-este-token'</code>, troque por uma senha sua. Guarde ela.</li>
+      <li>Clique em <b>Implantar → Nova implantação</b>, escolha o tipo <b>App da Web</b> e configure:
+        <br>• Executar como: <b>Eu</b><br>• Quem pode acessar: <b>Qualquer pessoa</b>
+      </li>
+      <li>O Google vai pedir autorização. Como o script é seu, siga em <b>Avançado → Acessar (projeto sem verificação)</b> e permita.</li>
+      <li>Copie a <b>URL do app da web</b> (termina em <code>/exec</code>) e cole aqui em cima, junto com o token. Toque em <b>Testar conexão</b>.</li>
+      <li>No Safari, toque em <b>Compartilhar → Adicionar à Tela de Início</b> para o app virar ícone no iPhone.</li>
+    </ol>
+  </details>
+
+  <details>
+    <summary>Dicas para a leitura da foto funcionar melhor</summary>
+    <ol class="steps">
+      <li>A leitura roda dentro do próprio iPhone, sem internet e sem custo. Ela foi feita sob medida para visor de segmentos: em vez de tentar reconhecer letras, mede quais dos sete traços de cada dígito estão acesos. Ainda assim, <b>confira sempre os números</b> antes de salvar.</li>
+      <li>Luz uniforme, sem flash apontado direto no visor (o reflexo apaga os dígitos).</li>
+      <li>Celular paralelo ao aparelho, sem inclinar. Chegue perto: o visor deve ocupar boa parte da foto.</li>
+      <li>Use a moldura amarela para recortar só os três números — é o que mais melhora o acerto.</li>
+      <li>Foto torta não é problema: o app testa vários ângulos sozinho. Mas o visor precisa aparecer inteiro no recorte — dígito cortado ele prefere não chutar.</li>
+      <li>Não acertou? Corrija na mão e salve normalmente. O registro fica igual.</li>
+    </ol>
+  </details>
+
+  <details>
+    <summary>Onde ficam os dados</summary>
+    <p style="font-size:14.5px;color:var(--muted)">As medições ficam guardadas neste iPhone e na sua planilha do Google Drive. Nada passa por servidor meu: o app fala direto com o script que roda na sua conta Google. A URL e o token ficam salvos só neste aparelho.</p>
+  </details>
+
+  <div class="card">
+    <h2>Manutenção</h2>
+    <button class="btn quiet sm" id="btnCsv2" style="width:100%;margin-bottom:9px">Exportar CSV de tudo</button>
+    <button class="btn danger sm" id="btnWipe" style="width:100%">Apagar histórico deste aparelho</button>
+    <p class="hint">Não apaga nada da planilha.</p>
+  </div>
+
+  <footer>Pressão — app pessoal. Não substitui avaliação médica.<br>Em caso de mal-estar, dor no peito ou pressão muito alta, procure atendimento.</footer>
+</section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="ocr.js"></script>
+<script>
+'use strict';
+
+/* ============================================================
+   Estado e armazenamento
+   ============================================================ */
+const LS_REC = 'pressao.records.v1';
+const LS_CFG = 'pressao.config.v1';
+
+const cfg = Object.assign({ url:'', token:'', photo:true }, load(LS_CFG, {}));
+let records = load(LS_REC, []);
+let photoDataUrl = null;      // foto da medição em edição
+let fullCanvas = null;        // imagem carregada, em tamanho de trabalho
+
+function load(key, fallback){
+  try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; }
+  catch(e){ return fallback; }
+}
+function saveRecords(){
+  try { localStorage.setItem(LS_REC, JSON.stringify(records)); }
+  catch(e){
+    // Cota estourada: fotos são a primeira coisa a sair.
+    records.forEach(r => { if (r.synced) delete r.photo; });
+    try { localStorage.setItem(LS_REC, JSON.stringify(records)); }
+    catch(e2){ records.forEach(r => delete r.photo); localStorage.setItem(LS_REC, JSON.stringify(records)); }
+  }
+}
+function saveCfg(){ localStorage.setItem(LS_CFG, JSON.stringify(cfg)); }
+
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3200);
+}
+
+/* ============================================================
+   Classificação (Diretriz Brasileira de Hipertensão, adultos)
+   ============================================================ */
+const CATS = [
+  { name:'Hipotensão',         cls:'c-low', note:'Pressão baixa. Se vier com tontura ou fraqueza, converse com seu médico.' },
+  { name:'Ótima',              cls:'c-ok',  note:'' },
+  { name:'Normal',             cls:'c-ok',  note:'' },
+  { name:'Limítrofe',          cls:'c-mid', note:'Acima do ideal. Vale acompanhar de perto.' },
+  { name:'Hipertensão 1',      cls:'c-hi',  note:'Pressão alta. Mostre esse histórico ao seu médico.' },
+  { name:'Hipertensão 2',      cls:'c-hi',  note:'Pressão alta. Mostre esse histórico ao seu médico.' },
+  { name:'Hipertensão 3',      cls:'c-max', note:'Pressão muito alta. Procure orientação médica.' },
+  { name:'Crise hipertensiva', cls:'c-max', note:'Valores de crise hipertensiva. Repita a medição em repouso e, se confirmar, procure atendimento agora.' }
+];
+
+function classify(sys, dia){
+  if (!sys || !dia) return null;
+  if (sys >= 180 && dia >= 120) return CATS[7];
+  if (sys < 90 || dia < 60) return CATS[0];
+  const s = sys >= 180 ? 6 : sys >= 160 ? 5 : sys >= 140 ? 4 : sys >= 130 ? 3 : sys >= 120 ? 2 : 1;
+  const d = dia >= 110 ? 6 : dia >= 100 ? 5 : dia >=  90 ? 4 : dia >=  85 ? 3 : dia >=  80 ? 2 : 1;
+  return CATS[Math.max(s, d)];
+}
+
+function renderCategory(){
+  const sys = +$('#sys').value, dia = +$('#dia').value;
+  const c = classify(sys, dia);
+  const box = $('#catWrap');
+  if (!c){ box.innerHTML = ''; return; }
+  const noteCls = c.cls === 'c-max' ? 'note bad' : c.cls === 'c-hi' || c.cls === 'c-mid' ? 'note warn' : 'note';
+  box.innerHTML = '<span class="badge ' + c.cls + '"><i class="dot"></i>' + c.name + '</span>' +
+    (c.note ? '<p class="' + noteCls + '">' + c.note + '</p>' : '');
+}
+
+/* ============================================================
+   Navegação
+   ============================================================ */
+$$('nav button').forEach(b => b.addEventListener('click', () => {
+  $$('nav button').forEach(o => o.setAttribute('aria-selected', String(o === b)));
+  $$('.screen').forEach(s => s.classList.remove('on'));
+  $('#s-' + b.dataset.go).classList.add('on');
+  window.scrollTo(0, 0);
+  if (b.dataset.go === 'hist') renderHistory();
+}));
+
+/* ============================================================
+   Captura da foto
+   ============================================================ */
+$('#btnCam').addEventListener('click', () => $('#fileCam').click());
+$('#btnLib').addEventListener('click', () => $('#fileLib').click());
+$('#fileCam').addEventListener('change', e => handleFile(e.target.files[0]));
+$('#fileLib').addEventListener('change', e => handleFile(e.target.files[0]));
+$('#btnRetake').addEventListener('click', () => {
+  $('#cardCrop').classList.add('hidden');
+  $('#cardShot').classList.remove('hidden');
+  photoDataUrl = null; fullCanvas = null;
+});
+
+async function handleFile(file){
+  if (!file) return;
+  try {
+    const img = await decode(file);
+    // Escala de trabalho: até 1400px no lado maior. Boa para OCR, leve para memória.
+    const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+    fullCanvas = document.createElement('canvas');
+    fullCanvas.width = w; fullCanvas.height = h;
+    fullCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+    // Cópia menor para anexar ao registro/Drive.
+    photoDataUrl = downscale(fullCanvas, 1000, 0.72);
+
+    const pv = $('#preview');
+    pv.width = w; pv.height = h;
+    pv.getContext('2d').drawImage(fullCanvas, 0, 0);
+
+    $('#cardShot').classList.add('hidden');
+    $('#cardCrop').classList.remove('hidden');
+    $('#progWrap').classList.add('hidden');
+    $('#progTxt').classList.add('hidden');
+    requestAnimationFrame(resetCrop);
+  } catch(err){
+    toast('Não consegui abrir essa imagem.');
+  }
+}
+
+async function decode(file){
+  if (window.createImageBitmap){
+    try { return await createImageBitmap(file, { imageOrientation:'from-image' }); } catch(e){}
+  }
+  return await new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    im.src = url;
+  });
+}
+
+function downscale(canvas, maxSide, quality){
+  const s = Math.min(1, maxSide / Math.max(canvas.width, canvas.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(canvas.width * s); c.height = Math.round(canvas.height * s);
+  c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+/* ============================================================
+   Moldura de recorte (coordenadas normalizadas 0..1)
+   ============================================================ */
+let crop = { x:.12, y:.28, w:.76, h:.40 };
+
+function resetCrop(){ crop = { x:.12, y:.28, w:.76, h:.40 }; drawCrop(); }
+function drawCrop(){
+  const box = $('#cropbox'), shot = $('#shot');
+  box.style.left   = (crop.x * 100) + '%';
+  box.style.top    = (crop.y * 100) + '%';
+  box.style.width  = (crop.w * 100) + '%';
+  box.style.height = (crop.h * 100) + '%';
+  void shot.offsetWidth;
+}
+
+(function cropDrag(){
+  const box = $('#cropbox'), shot = $('#shot');
+  let mode = null, start = null;
+  const MIN = 0.08;
+
+  box.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('i');
+    mode = handle ? handle.className : 'move';
+    const r = shot.getBoundingClientRect();
+    start = { px:e.clientX, py:e.clientY, rw:r.width, rh:r.height, c:Object.assign({}, crop) };
+    box.setPointerCapture(e.pointerId);
+    e.preventDefault(); e.stopPropagation();
+  });
+
+  box.addEventListener('pointermove', e => {
+    if (!mode || !start) return;
+    const dx = (e.clientX - start.px) / start.rw, dy = (e.clientY - start.py) / start.rh;
+    const c = Object.assign({}, start.c);
+    if (mode === 'move'){
+      c.x = clamp(c.x + dx, 0, 1 - c.w);
+      c.y = clamp(c.y + dy, 0, 1 - c.h);
+    } else {
+      const right = c.x + c.w, bottom = c.y + c.h;
+      if (mode.includes('l')){ c.x = clamp(c.x + dx, 0, right - MIN); c.w = right - c.x; }
+      if (mode.includes('r')){ c.w = clamp(c.w + dx, MIN, 1 - c.x); }
+      if (mode.includes('t')){ c.y = clamp(c.y + dy, 0, bottom - MIN); c.h = bottom - c.y; }
+      if (mode.includes('b')){ c.h = clamp(c.h + dy, MIN, 1 - c.y); }
+    }
+    crop = c; drawCrop();
+    e.preventDefault();
+  });
+
+  const end = e => { mode = null; start = null; };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+})();
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/* ============================================================
+   Leitura da foto
+   ============================================================ */
+
+/** Recorta a moldura e normaliza o tamanho para a leitura. */
+function cropCanvas(){
+  const sx = Math.round(crop.x * fullCanvas.width);
+  const sy = Math.round(crop.y * fullCanvas.height);
+  const sw = Math.max(8, Math.round(crop.w * fullCanvas.width));
+  const sh = Math.max(8, Math.round(crop.h * fullCanvas.height));
+  // Altura de trabalho fixa: dígito grande o bastante para amostrar segmento,
+  // e área pequena o bastante para as dezenas de passadas da busca de ângulo.
+  const k = clamp(Math.min(560 / sh, 950 / sw), 0.5, 4);
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+$('#btnRead').addEventListener('click', runOCR);
+
+async function runOCR(){
+  if (!fullCanvas) return;
+  const btn = $('#btnRead');
+  btn.disabled = true;
+
+  const setProg = (p, txt) => {
+    $('#progWrap').classList.remove('hidden');
+    $('#progTxt').classList.remove('hidden');
+    $('#prog').style.width = Math.round(p * 100) + '%';
+    $('#progTxt').textContent = txt;
+  };
+  setProg(0.02, 'Preparando a imagem…');
+
+  try {
+    const c = cropCanvas();
+    const im = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    // Devolve o controle ao navegador entre as tentativas, senão a barra congela.
+    const tick = p => { setProg(0.05 + p * 0.95, 'Lendo o visor…'); return frame(); };
+    await frame();
+    const r = await OCR.readMonitor(im.data, c.width, c.height, tick);
+    setProg(1, 'Pronto');
+    apply(r);
+  } catch(err){
+    toast('Não consegui ler a foto. Digite os números.');
+  } finally {
+    btn.disabled = false;
+    setTimeout(() => { $('#progWrap').classList.add('hidden'); $('#progTxt').classList.add('hidden'); }, 1000);
+  }
+}
+
+const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+
+function apply(r){
+  if (!r || !r.score){
+    $('#readSub').textContent = 'Não deu para ler o visor. Digite os números na mão.';
+    toast('Não reconheci os números — digite na mão.');
+    return;
+  }
+  if (r.sys) $('#sys').value = r.sys;
+  if (r.dia) $('#dia').value = r.dia;
+  if (r.pulse) $('#pulse').value = r.pulse;
+  renderCategory();
+
+  const sure = r.score >= 3 && r.agreement >= 2;
+  $('#readSub').textContent = sure
+    ? 'Leitura automática — confira antes de salvar.'
+    : r.score >= 3
+      ? 'Leitura automática, mas sem folga de confirmação. Confira com atenção.'
+      : 'Li só parte do visor. Complete e confira antes de salvar.';
+  toast(r.score >= 3 ? 'Números lidos. Confira!' : 'Leitura parcial — complete os campos.');
+  (r.sys ? $('#pulse') : $('#sys')).scrollIntoView({ behavior:'smooth', block:'center' });
+}
+
+/* ============================================================
+   Salvar e sincronizar
+   ============================================================ */
+function nowParts(){
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return { date: d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()), time: p(d.getHours()) + ':' + p(d.getMinutes()) };
+}
+function resetForm(){
+  const n = nowParts();
+  $('#sys').value = ''; $('#dia').value = ''; $('#pulse').value = '';
+  $('#note').value = '';
+  $('#date').value = n.date; $('#time').value = n.time;
+  $('#catWrap').innerHTML = '';
+  $('#readSub').textContent = 'Confira sempre os valores antes de salvar.';
+  $('#cardCrop').classList.add('hidden');
+  $('#cardShot').classList.remove('hidden');
+  $('#fileCam').value = ''; $('#fileLib').value = '';
+  photoDataUrl = null; fullCanvas = null;
+}
+
+$('#btnSave').addEventListener('click', async () => {
+  const sys = +$('#sys').value, dia = +$('#dia').value, pulse = +$('#pulse').value;
+  if (!sys || !dia){ toast('Preencha ao menos sistólica e diastólica.'); return; }
+  if (sys <= dia){ toast('A sistólica precisa ser maior que a diastólica.'); return; }
+
+  const cat = classify(sys, dia);
+  const rec = {
+    id: 'bp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+    date: $('#date').value || nowParts().date,
+    time: $('#time').value || nowParts().time,
+    sys: sys, dia: dia, pulse: pulse || '',
+    category: cat ? cat.name : '',
+    arm: $('#arm').value,
+    note: $('#note').value.trim(),
+    source: photoDataUrl ? 'foto' : 'manual',
+    synced: false
+  };
+  if (photoDataUrl && cfg.photo) rec.photo = photoDataUrl;
+
+  records.unshift(rec);
+  saveRecords();
+  resetForm();
+  renderHistory();
+  updateStatus();
+
+  if (!cfg.url){
+    toast('Salvo no aparelho. Configure a planilha em Ajustes.');
+    return;
+  }
+  toast('Salvo. Enviando para a planilha…');
+  const r = await push(rec);
+  toast(r.ok ? 'Enviado para a planilha ✓' : 'Guardado. ' + r.error);
+  renderHistory();
+  updateStatus();
+});
+
+/** Envia um registro. Usa requisição simples (text/plain) para evitar preflight. */
+async function push(rec){
+  if (!cfg.url) return { ok:false, error:'Planilha não configurada.' };
+  const payload = JSON.stringify({
+    token: cfg.token,
+    record: Object.assign({}, rec, { photo: cfg.photo ? rec.photo : undefined })
+  });
+  try {
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: payload,
+      redirect: 'follow'
+    });
+    const data = await res.json();
+    if (data.ok){ markSynced(rec.id); return { ok:true }; }
+    return { ok:false, error: data.error || 'Erro no script.' };
+  } catch(err){
+    // Alguns ambientes bloqueiam a leitura da resposta do Apps Script.
+    // Reenvia em no-cors: o script deduplica pelo id, então não duplica linha.
+    try {
+      await fetch(cfg.url, { method:'POST', mode:'no-cors', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: payload });
+      markSynced(rec.id, true);
+      return { ok:true };
+    } catch(e2){
+      return { ok:false, error:'Sem conexão — vai reenviar depois.' };
+    }
+  }
+}
+
+function markSynced(id, unconfirmed){
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  r.synced = true;
+  if (unconfirmed) r.unconfirmed = true;
+  delete r.photo;   // já está no Drive; libera espaço local
+  saveRecords();
+}
+
+async function syncPending(silent){
+  const pend = records.filter(r => !r.synced);
+  if (!pend.length){ if (!silent) toast('Nada pendente.'); return; }
+  if (!cfg.url){ if (!silent) toast('Configure a planilha em Ajustes.'); return; }
+  if (!silent) toast('Enviando ' + pend.length + '…');
+  let ok = 0;
+  for (const r of pend.slice().reverse()){
+    const res = await push(r);
+    if (res.ok) ok++; else break;
+  }
+  renderHistory(); updateStatus();
+  if (!silent) toast(ok ? ok + ' enviado(s) ✓' : 'Não consegui enviar agora.');
+}
+
+$('#btnSync').addEventListener('click', () => syncPending(false));
+window.addEventListener('online', () => syncPending(true));
+
+/* ============================================================
+   Histórico
+   ============================================================ */
+function renderHistory(){
+  const list = $('#list');
+  if (!records.length){
+    list.innerHTML = '<p class="empty">Nenhuma medição ainda.</p>';
+  } else {
+    list.innerHTML = records.slice(0, 60).map(r => {
+      const c = classify(r.sys, r.dia);
+      const d = r.date.split('-');
+      return '<div class="item">' +
+        '<div class="val">' + r.sys + '<small>/</small>' + r.dia +
+          (r.pulse ? '<small> ♥' + r.pulse + '</small>' : '') + '</div>' +
+        '<div class="meta"><b>' + d[2] + '/' + d[1] + ' · ' + r.time + '</b>' +
+          (c ? c.name : '') + (r.note ? ' · ' + esc(r.note) : '') + '</div>' +
+        // "enviada" sem confirmação: o navegador não pôde ler a resposta do
+        // script, então dizer "na planilha" seria afirmar mais do que se sabe.
+        '<span class="pill ' + (r.synced ? (r.unconfirmed ? 'pend' : 'sent') : 'pend') + '">' +
+          (r.synced ? (r.unconfirmed ? 'enviada?' : 'na planilha') : 'pendente') + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  const pend = records.filter(r => !r.synced).length;
+  $('#stCount').textContent = records.length;
+  $('#stPend').textContent = pend;
+
+  const cut = Date.now() - 7 * 864e5;
+  const last7 = records.filter(r => new Date(r.date + 'T' + (r.time || '00:00')).getTime() >= cut);
+  if (last7.length){
+    const s = Math.round(last7.reduce((a, r) => a + r.sys, 0) / last7.length);
+    const dd = Math.round(last7.reduce((a, r) => a + r.dia, 0) / last7.length);
+    $('#stAvg').textContent = s + '/' + dd;
+  } else $('#stAvg').textContent = '—';
+
+  drawChart();
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+function drawChart(){
+  const data = records.slice(0, 30).reverse();
+  const svg = $('#chart');
+  if (data.length < 2){
+    $('#chartCard').classList.add('hidden');
+    return;
+  }
+  $('#chartCard').classList.remove('hidden');
+
+  const W = 320, H = 150, pad = { l:26, r:6, t:10, b:16 };
+  const vals = data.flatMap(r => [r.sys, r.dia]);
+  let lo = Math.min(60, Math.min.apply(null, vals) - 8);
+  let hi = Math.max(150, Math.max.apply(null, vals) + 8);
+  const x = i => pad.l + (W - pad.l - pad.r) * (data.length === 1 ? .5 : i / (data.length - 1));
+  const y = v => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
+  const path = key => data.map((r, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(r[key]).toFixed(1)).join(' ');
+
+  let g = '';
+  [80, 120, 140].forEach(v => {
+    if (v <= lo || v >= hi) return;
+    g += '<line x1="' + pad.l + '" y1="' + y(v).toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + y(v).toFixed(1) +
+         '" stroke="#E3E0D4" stroke-width="1" stroke-dasharray="3 3"/>' +
+         '<text x="2" y="' + (y(v) + 3.5).toFixed(1) + '" font-size="9" fill="#6B7490">' + v + '</text>';
+  });
+  g += '<path d="' + path('sys') + '" fill="none" stroke="#C2372F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  g += '<path d="' + path('dia') + '" fill="none" stroke="#2D5BE3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  data.forEach((r, i) => {
+    g += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(r.sys).toFixed(1) + '" r="2" fill="#C2372F"/>';
+    g += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(r.dia).toFixed(1) + '" r="2" fill="#2D5BE3"/>';
+  });
+  svg.innerHTML = g;
+}
+
+/* ============================================================
+   CSV
+   ============================================================ */
+function exportCsv(){
+  if (!records.length){ toast('Nada para exportar.'); return; }
+  const head = ['Data','Hora','Sistólica','Diastólica','Pulso','Classificação','Braço','Observação','Origem'];
+  const rows = records.slice().reverse().map(r => [
+    r.date, r.time, r.sys, r.dia, r.pulse, r.category, r.arm, r.note, r.source
+  ]);
+  const csv = '﻿' + [head].concat(rows)
+    .map(row => row.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(';')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'pressao-' + nowParts().date + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('#btnCsv').addEventListener('click', exportCsv);
+$('#btnCsv2').addEventListener('click', exportCsv);
+
+$('#btnWipe').addEventListener('click', () => {
+  const pend = records.filter(r => !r.synced).length;
+  const msg = pend
+    ? 'Há ' + pend + ' medição(ões) que ainda NÃO foram para a planilha. Apagar mesmo assim?'
+    : 'Apagar todas as medições guardadas neste aparelho? A planilha não é afetada.';
+  if (!confirm(msg)) return;
+  records = []; saveRecords(); renderHistory(); updateStatus();
+  toast('Histórico local apagado.');
+});
+
+/* ============================================================
+   Ajustes
+   ============================================================ */
+$('#url').value = cfg.url;
+$('#token').value = cfg.token;
+$('#optPhoto').checked = !!cfg.photo;
+
+$('#url').addEventListener('change', e => { cfg.url = e.target.value.trim(); saveCfg(); updateStatus(); });
+$('#token').addEventListener('change', e => { cfg.token = e.target.value.trim(); saveCfg(); });
+$('#optPhoto').addEventListener('change', e => { cfg.photo = e.target.checked; saveCfg(); });
+
+$('#btnTest').addEventListener('click', async () => {
+  cfg.url = $('#url').value.trim(); cfg.token = $('#token').value.trim(); saveCfg();
+  const box = $('#testMsg');
+  if (!cfg.url){ box.innerHTML = '<p class="note bad">Cole a URL que termina em /exec.</p>'; return; }
+  if (!/\/exec\s*$/.test(cfg.url)){ box.innerHTML = '<p class="note warn">Essa URL não termina em <code>/exec</code>. Use a URL do <b>app da web</b>, não a do editor.</p>'; }
+  box.innerHTML += '<p class="note">Testando…</p>';
+  try {
+    const res = await fetch(cfg.url, {
+      method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: cfg.token, action:'ping' })
+    });
+    const data = await res.json();
+    box.innerHTML = data.ok
+      ? '<p class="note" style="background:#E7F3EC;color:#1C7C46">Conectado à planilha <b>' + esc(data.planilha || '') + '</b>' +
+        (data.linhas != null ? ' — ' + data.linhas + ' medição(ões) lá.' : '.') + '</p>'
+      : '<p class="note bad">O script respondeu: ' + esc(data.error || 'erro') + '</p>';
+  } catch(err){
+    box.innerHTML = '<p class="note bad">Não consegui falar com o script. Confira se a implantação está com <b>Quem pode acessar: Qualquer pessoa</b> e se a URL termina em <code>/exec</code>.</p>';
+  }
+  updateStatus();
+});
+
+$('#btnCopy').addEventListener('click', async () => {
+  const code = $('#gs').textContent;
+  try { await navigator.clipboard.writeText(code); toast('Código copiado.'); }
+  catch(e){
+    const r = document.createRange(); r.selectNodeContents($('#gs'));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    toast('Selecionado — toque em Copiar.');
+  }
+});
+
+fetch('apps-script.gs')
+  .then(r => r.ok ? r.text() : Promise.reject())
+  .then(t => { $('#gs').textContent = t; })
+  .catch(() => { $('#gs').textContent = 'Não consegui carregar o código. Abra pressao/apps-script.gs no repositório.'; });
+
+/* ============================================================
+   Status e boot
+   ============================================================ */
+function updateStatus(){
+  const el = $('#status');
+  const pend = records.filter(r => !r.synced).length;
+  if (!cfg.url){ el.textContent = 'sem planilha'; el.className = 'status warn'; return; }
+  if (pend){ el.textContent = pend + ' pendente' + (pend > 1 ? 's' : ''); el.className = 'status warn'; return; }
+  el.textContent = 'planilha ok'; el.className = 'status ok';
+}
+
+['sys','dia'].forEach(id => $('#' + id).addEventListener('input', renderCategory));
+
+resetForm();
+renderHistory();
+updateStatus();
+if (records.some(r => !r.synced) && cfg.url) syncPending(true);
+
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
